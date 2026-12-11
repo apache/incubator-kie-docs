@@ -112,8 +112,8 @@ To define a rule unit, you declare the relevant fact types and declare the data 
 package org.mortgages;
 unit MortgageRules;
 
-import org.kie.kogito.rules.DataSource;
-import org.kie.kogito.rules.DataStream;
+import org.drools.ruleunits.api.RuleUnitData;
+import org.drools.ruleunits.api.DataStream;
 
 declare Person
     name : String
@@ -122,7 +122,7 @@ declare Person
 end
 
 declare MortgageRules extends RuleUnitData
-  person: DataStream<Person> = DataSource.createStream()
+  person: DataStream<Person>
 end
 
 rule "Using a rule unit with a declared type"
@@ -155,11 +155,11 @@ end
 package org.mortgages;
 unit MortgageRules;
 
-import org.kie.kogito.rules.DataSource;
-import org.kie.kogito.rules.DataStream;
+import org.drools.ruleunits.api.RuleUnitData;
+import org.drools.ruleunits.api.DataStream;
 
 declare MortgageRules extends RuleUnitData
-  person: DataStream<Person> = DataSource.createStream()
+  person: DataStream<Person>
 end
 
 rule "Using a rule unit with a declared type"
@@ -172,9 +172,9 @@ rule "Using a rule unit with a declared type"
 end
 ----
 
-In this example, `persons` is a `DataStream` data source for facts of type `Person`. Data sources are typed sources of data that rule units can subscribe to for updates. You interact with the rule unit through the data sources it exposes. A data source can be a `DataStream` source for append-only storage, a `DataStore` source for writable storage to add or remove data, or a `SingletonStore` source for writable storage to set and clear a single element.
+In this example, `person` is a `DataStream` data source for facts of type `Person`. Data sources are typed sources of data that rule units can subscribe to for updates. You interact with the rule unit through the data sources it exposes. A data source can be a `DataStream` source for append-only storage, a `DataStore` source for writable storage to add or remove data, or a `SingletonStore` source for writable storage to set and clear a single element.
 
-As part of your data source declaration, you also import `org.kie.kogito.rules.DataSource` and the relevant data source support, such as `import org.kie.kogito.rules.DataStream` in this example.
+As part of your data source declaration, you also import `org.drools.ruleunits.api.RuleUnitData` and the relevant data source support, such as `import org.drools.ruleunits.api.DataStream` in this example.
 
 You can add several rules to the same DRL file, or further break down the rule set and type declarations by creating more files. However you construct your rule sets, ensure that all DRL rule files exist in the same directory and start with the correct `package` and `unit` declarations.
 
@@ -211,19 +211,19 @@ The example service uses the following `MonitoringService.drl` file in the same 
 package com.acme;
 unit MonitoringService;
 
-import org.kie.kogito.rules.DataSource;
-import org.kie.kogito.rules.DataStream;
+import org.drools.ruleunits.api.RuleUnitData;
+import org.drools.ruleunits.api.DataStream;
 
 declare MonitoringService extends RuleUnitData
-  temperature: DataStream<Temperature> = DataSource.createStream()
-  alertData: DataStream<Alert> = DataSource.createStream()
+  temperature: DataStream<Temperature>
+  alertData: DataStream<Alert>
 end
 
 rule "tooHot"
 when
     $temp : /temperature[value >= 80]
 then
-    alertData.append(new Alert("HIGH", "Temperature exceeds threshold: " + temp.value));
+    alertData.append(new Alert("HIGH", "Temperature exceeds threshold: " + $temp.getValue()));
 end
 ----
 
@@ -345,8 +345,9 @@ public class Alert {
 ----
 package com.acme;
 
-import org.kie.kogito.rules.DataSource;
-import org.kie.kogito.rules.DataStream;
+import org.drools.ruleunits.api.DataSource;
+import org.drools.ruleunits.api.DataStream;
+import org.drools.ruleunits.api.RuleUnitData;
 
 public class MonitoringService implements RuleUnitData {
     private DataStream<Temperature> temperature = DataSource.createStream();
@@ -368,7 +369,7 @@ rule "tooHot"
   when
     $temp : /temperature[value >= 80]
   then
-    alertData.append(new Alert("HIGH", "Temperature exceeds threshold: " + temp.value));
+    alertData.append(new Alert("HIGH", "Temperature exceeds threshold: " + $temp.getValue()));
 end
 ----
 
@@ -386,15 +387,17 @@ unit MonitoringService;
 
 rule "tooHot"
   when
-    $temp : Temperature( value >= 80 ) from temperature
+    $temp : /temperature[value >= 80]
   then
-    alertData.add(new Alert("HIGH", "Temperature exceeds threshold: " + temp.value));
+    alertData.set(new Alert("HIGH", "Temperature exceeds threshold: " + $temp.getValue()));
 end
 ----
 
 In the relevant business process in a BPMN 2.0 process modeler, you select the business rule task and for the *Implementation/Execution* property, you set the rule language to `DRL` and the rule flow group to `unit:com.acme.MonitoringService`.
 
 This rule unit syntax specifies that you are using the `com.acme.MonitoringService` rule unit instead of a traditional rule flow group. This is the rule unit that you referenced in the example DRL file. When you build the project, the business process implicitly declares the rule unit as part of the business rule task to execute the DRL file.
+
+In the implicitly declared rule unit, each process variable is exposed as a `SingletonStore` data source with the same name. Therefore, the example rule uses `alertData.set(...)` instead of `alertData.append(...)`.
 
 [id="con-drl-imports_{context}"]
 === Import statements in DRL
@@ -536,7 +539,7 @@ end
 
 rule "Using a declared Enum"
   when
-    $emp : /employee[ dayOff == DaysOfWeek.MONDAY ]
+    $emp : /employee[ dayOff == DaysOfWeek.MON ]
   then
     ...
 end
@@ -946,8 +949,9 @@ For this example, assume that the `MonitoringService` rule unit class has the fo
 ----
 package com.acme;
 
-import org.kie.kogito.rules.DataSource;
-import org.kie.kogito.rules.DataStream;
+import org.drools.ruleunits.api.DataSource;
+import org.drools.ruleunits.api.DataStream;
+import org.drools.ruleunits.api.RuleUnitData;
 
 public class MonitoringService implements RuleUnitData {
     private DataStream<Temperature> temperature = DataSource.createStream();
@@ -1109,14 +1113,16 @@ Example: `activation-group "GroupName"`
 Example: `duration 10000`
 
 |`timer`
-|A string identifying either `int` (interval) or `cron` timer definitions for scheduling the rule.
+|A string identifying either `int` (initialDelay interval) or `cron` timer definitions for scheduling the rule.
 
-Example: `timer ( cron:* 0/15 * * * ? )`  (every 15 minutes)
+Example: `timer ( int: 30s 5m )`  (every 5 minutes after a 30-second delay)
+
+         `timer ( cron:0 0/15 * * * ? )`  (every 15 minutes)
 
 |`calendar`
-|A http://www.quartz-scheduler.org/[Quartz] calendar definition for scheduling the rule.
+|A calendar definition for scheduling the rule.
 
-Example: `calendars "* * 0-7,18-23 ? * *"`  (exclude non-business hours)
+Example: `calendars "weekday"`  (a calendar registered in the KIE session with the name `weekday`)
 
 |`auto-focus`
 |A Boolean value, applicable only to rules within agenda groups. When the option is selected, the next time the rule is activated, a focus is automatically given to the agenda group to which the rule is assigned.
@@ -1166,7 +1172,7 @@ timer ( int: 30s 5m )
 [source]
 ----
 // Run every 15 minutes
-timer ( cron:* 0/15 * * * ? )
+timer ( cron:0 0/15 * * * ? )
 ----
 
 Interval timers follow the semantics of `java.util.Timer` objects, with an initial delay and an optional repeat interval. Cron timers follow standard Unix cron expressions.
@@ -1177,7 +1183,7 @@ The following example DRL rule uses a cron timer to send an SMS text message eve
 [source]
 ----
 rule "Send SMS message every 15 minutes"
-  timer ( cron:* 0/15 * * * ? )
+  timer ( cron:0 0/15 * * * ? )
   when
     $a : Alarm( on == true )
   then
@@ -1255,7 +1261,7 @@ In this example, the rule is scheduled for every hour, after a delay of 30 secon
 
 If the system is paused (for example, the session is serialized and then later deserialized), the rule is scheduled only one time to recover from missing activations regardless of how many activations were missed during the pause, and then the rule is subsequently scheduled again to continue in sync with the timer setting.
 
-The `calendar` attribute in DRL rules is a http://www.quartz-scheduler.org/[Quartz] calendar definition for scheduling a rule and supports the following format:
+The `calendar` attribute in DRL rules is a calendar definition for scheduling a rule and supports the following format:
 
 .Calendar attribute format
 [source,subs="+quotes"]
@@ -1273,18 +1279,24 @@ calendars "* * 0-7,18-23 ? * *"
 calendars "weekday"
 ----
 
-You can adapt a Quartz calendar based on the Quartz calendar API and then register the calendar in the KIE session, as shown in the following example:
+You can define a custom calendar and then register it in the KIE session, as shown in the following example:
 
-.Adapting a Quartz Calendar
+.Defining a Calendar
 [source,java]
 ----
-Calendar weekDayCal = QuartzHelper.quartzCalendarAdapter(org.quartz.Calendar quartzCal)
+private static final org.kie.api.time.Calendar WEEKDAY = timestamp -> {
+    final Calendar c = Calendar.getInstance();
+    c.setTimeInMillis(timestamp);
+
+    final int day = c.get(Calendar.DAY_OF_WEEK);
+    return day != Calendar.SATURDAY && day != Calendar.SUNDAY;
+};
 ----
 
 .Registering the calendar in the KIE session
 [source,java]
 ----
-ksession.getCalendars().set( "weekday", weekDayCal );
+ksession.getCalendars().set( "weekday", WEEKDAY );
 ----
 
 You can use calendars with standard rules and with rules that use timers. The calendar attribute can contain one or more comma-separated calendar names written as `String` literals.
@@ -1513,10 +1525,10 @@ For groups of constraints, you can use a delimiting comma `,` to use implicit `a
 .Example patterns with multiple constraints
 [source]
 ----
-// Person is at least 50 years old and weighs at least 80 kilograms:
+// Person is more than 50 years old and weighs more than 80 kilograms:
 /person[ age > 50, weight > 80 ]
 
-// Person is at least 50 years old, weighs at least 80 kilograms, and is taller than 2 meters:
+// Person is more than 50 years old, weighs more than 80 kilograms, and is taller than 2 meters:
 /person[ age > 50, weight > 80, height > 2 ]
 ----
 
@@ -2227,7 +2239,7 @@ endif::[]
 rule "All full-time employees have red ID badges"
   when
     forall( $emp : /employee[ type == "fulltime" ]
-                   /employee[ this == $emp, badgeColor = "red" ] )
+                   /employee[ this == $emp, badgeColor == "red" ] )
   then
     // True, all full-time employees have red ID badges.
 end
@@ -2242,7 +2254,7 @@ To state that all facts of a given type in the working memory of the {DECISION_E
 ----
 rule "All full-time employees have red ID badges"
   when
-    forall( /employee[ badgeColor = "red" ] )
+    forall( /employee[ badgeColor == "red" ] )
   then
     // True, all full-time employees have red ID badges.
 end
@@ -3072,7 +3084,7 @@ end
 
 ==== Legacy rule attributes
 
-The following attributes were used in earlier versions of the {DECISION_ENGINE} to provide grouping of rules across a rule base. These attributes are superseded by DRL rule units and are only available for backward compatibility reasons. If you need to group your rules, use DRL rule units as a clearer and simpler grouping method.
+The following attributes were used in earlier versions of the {DECISION_ENGINE} to provide grouping of rules across a rule base. These attributes are superseded by DRL rule units and are only available for backward compatibility reasons. They apply only to rules that are not part of a rule unit. If you need to group your rules, use DRL rule units as a clearer and simpler grouping method.
 
 .Legacy rule attributes
 [cols="30%,70%", options="header"]
@@ -3558,13 +3570,13 @@ end
 package org.mortgages;
 unit MortgageRules;
 
-import org.kie.kogito.rules.DataSource;
-import org.kie.kogito.rules.DataStream;
+import org.drools.ruleunits.api.RuleUnitData;
+import org.drools.ruleunits.api.DataStore;
 
 declare MortgageRules extends RuleUnitData
-  bankruptcy: DataStore<Bankruptcy> = DataSource.createStore()
-  applicant: DataStore<Applicant> = DataSource.createStore()
-  application: DataStore<LoanApplication> = DataSource.createStore()
+  bankruptcy: DataStore<Bankruptcy>
+  applicant: DataStore<Applicant>
+  application: DataStore<LoanApplication>
 end
 
 rule "Bankruptcy history"
@@ -3637,13 +3649,13 @@ This example defines the following fact types:
 package org.mortgages;
 unit MortgageRules;
 
-import org.kie.kogito.rules.DataSource;
-import org.kie.kogito.rules.DataStore;
+import org.drools.ruleunits.api.RuleUnitData;
+import org.drools.ruleunits.api.DataStore;
 
 declare MortgageRules extends RuleUnitData
-  bankruptcy: DataStore<Bankruptcy> = DataSource.createStore()
-  applicant: DataStore<Applicant> = DataSource.createStore()
-  application: DataStore<LoanApplication> = DataSource.createStore()
+  bankruptcy: DataStore<Bankruptcy>
+  applicant: DataStore<Applicant>
+  application: DataStore<LoanApplication>
 end
 ...
 ----
@@ -3663,13 +3675,13 @@ This example uses the `DataStore` data source to enable application data to be a
 package org.mortgages;
 unit MortgageRules;
 
-import org.kie.kogito.rules.DataSource;
-import org.kie.kogito.rules.DataStream;
+import org.drools.ruleunits.api.RuleUnitData;
+import org.drools.ruleunits.api.DataStore;
 
 declare MortgageRules extends RuleUnitData
-  bankruptcy: DataStore<Bankruptcy> = DataSource.createStore()
-  applicant: DataStore<Applicant> = DataSource.createStore()
-  application: DataStore<LoanApplication> = DataSource.createStore()
+  bankruptcy: DataStore<Bankruptcy>
+  applicant: DataStore<Applicant>
+  application: DataStore<LoanApplication>
 end
 
 rule "Bankruptcy history"
